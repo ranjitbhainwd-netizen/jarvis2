@@ -1,0 +1,26 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -ex
+          unzip -q Jarvis-v2.1-source.zip -d w
+          cd w
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          J=$(ls $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          mkdir -p out/cls gen
+          $BT/aapt package -f -m -J gen -M AndroidManifest.xml -S res -I $J
+          javac -nowarn -encoding utf8 --release 8 -cp $J -d out/cls gen/com/jarvis/app/R.java src/com/jarvis/app/*.java
+          find out/cls -name '*.class' -print0 | xargs -0 $BT/d8 --min-api 23 --lib $J --output out
+          $BT/aapt package -f -M AndroidManifest.xml -S res -I $J --min-sdk-version 23 --target-sdk-version 34 -F out/u.apk
+          (cd out && zip -qj u.apk classes.dex)
+          $BT/zipalign -f 4 out/u.apk out/a.apk
+          keytool -genkeypair -keystore key.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Jarvis
+          $BT/apksigner sign --ks key.jks --ks-pass pass:android --out Jarvis.apk out/a.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-APK
+          path: w/Jarvis.apk
